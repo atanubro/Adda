@@ -1,0 +1,249 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and privacy preferences owned exclusively by the signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "username": { "type": "string", "description": "Unique lowercase handle (3-30 chars)." },
+        "displayName": { "type": "string", "description": "Display name shown in chats (1-60 chars)." },
+        "bio": { "type": "string", "description": "Optional user biography (<= 200 chars)." },
+        "email": { "type": "string", "description": "Private account email isolated to owner document." },
+        "avatarUrl": { "type": "string", "description": "Optional avatar photo URL." },
+        "publicKeyB64": { "type": "string", "description": "Base64-encoded ECDH P-256 public key for E2E encryption." },
+        "safetyFingerprint": { "type": "string", "description": "Human-readable E2E identity verification fingerprint." },
+        "showLastSeen": { "type": "boolean", "description": "Whether last-seen presence is visible." },
+        "readReceiptsEnabled": { "type": "boolean", "description": "Whether read receipts are sent." },
+        "profilePhotoPrivacy": { "type": "string", "enum": ["everyone", "contacts", "nobody"] },
+        "onlineStatus": { "type": "string", "enum": ["online", "away", "offline"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "username", "displayName", "showLastSeen", "readReceiptsEnabled", "profilePhotoPrivacy", "onlineStatus", "createdAt", "updatedAt"]
+    },
+    "DirectoryEntry": {
+      "title": "DirectoryEntry",
+      "description": "Non-PII public discovery profile enabling username search and E2E public key lookup.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "displayName": { "type": "string" },
+        "bio": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "publicKeyB64": { "type": "string" },
+        "safetyFingerprint": { "type": "string" },
+        "onlineStatus": { "type": "string", "enum": ["online", "away", "offline"] },
+        "searchable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "displayName", "onlineStatus", "searchable", "createdAt", "updatedAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "Per-user blocked account record.",
+      "type": "object",
+      "properties": {
+        "blockedUserId": { "type": "string" },
+        "blockedDisplayName": { "type": "string" },
+        "blockedUsername": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockedUserId", "blockedDisplayName", "blockedUsername", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private 1-to-1 chat, encrypted group conversation, or personal saved notes.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "kind": { "type": "string", "enum": ["direct", "group", "saved_notes"] },
+        "folder": { "type": "string", "enum": ["all", "personal", "work", "groups"] },
+        "creatorId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "adminUids": { "type": "array" },
+        "peerUserId": { "type": "string" },
+        "encrypted": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "muted": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "disappearingSeconds": { "type": "integer" },
+        "slowModeSeconds": { "type": "integer" },
+        "pinnedMessagePreview": { "type": "string" },
+        "lastMessagePreview": { "type": "string" },
+        "lastMessageSenderId": { "type": "string" },
+        "communityId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "kind", "folder", "creatorId", "memberUids", "adminUids", "encrypted", "archived", "pinned", "muted", "locked", "disappearingSeconds", "slowModeSeconds", "lastMessagePreview", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Conversation message supporting E2E AES-256-GCM encryption, replies, reactions, polls, voice notes, and attachments.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "body": { "type": "string" },
+        "ciphertextB64": { "type": "string" },
+        "ivB64": { "type": "string" },
+        "encrypted": { "type": "boolean" },
+        "messageType": { "type": "string", "enum": ["text", "voice", "image", "document", "poll", "location", "system"] },
+        "replyToMessageId": { "type": "string" },
+        "replyToPreview": { "type": "string" },
+        "attachmentLabel": { "type": "string" },
+        "attachmentUri": { "type": "string" },
+        "voiceDurationSec": { "type": "integer" },
+        "pollQuestion": { "type": "string" },
+        "pollOptions": { "type": "array" },
+        "pollVotes": { "type": "array" },
+        "reactions": { "type": "array" },
+        "starredByUids": { "type": "array" },
+        "readByUids": { "type": "array" },
+        "edited": { "type": "boolean" },
+        "deletedForEveryone": { "type": "boolean" },
+        "silent": { "type": "boolean" },
+        "viewOnce": { "type": "boolean" },
+        "viewOnceOpened": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "memberUids", "senderId", "senderName", "body", "encrypted", "messageType", "reactions", "starredByUids", "readByUids", "edited", "deletedForEveryone", "silent", "viewOnce", "viewOnceOpened", "createdAt", "updatedAt"]
+    },
+    "Channel": {
+      "title": "Channel",
+      "description": "Broadcast channel or community hub.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["community", "channel"] },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "ownerId": { "type": "string" },
+        "subscriberUids": { "type": "array" },
+        "subscriberCount": { "type": "integer" },
+        "lastAnnouncement": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "category", "visibility", "ownerId", "subscriberUids", "subscriberCount", "lastAnnouncement", "createdAt", "updatedAt"]
+    },
+    "ChannelPost": {
+      "title": "ChannelPost",
+      "description": "Announcement post published inside a channel or community.",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "content": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "viewsCount": { "type": "integer" },
+        "reactions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelId", "authorId", "authorName", "content", "visibility", "viewsCount", "reactions", "createdAt", "updatedAt"]
+    },
+    "StatusUpdate": {
+      "title": "StatusUpdate",
+      "description": "24-hour status story with background style, views, and reactions.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "text": { "type": "string" },
+        "backgroundStyle": { "type": "string", "enum": ["aurora", "coral", "cobalt", "emerald", "obsidian"] },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "viewerUids": { "type": "array" },
+        "reactions": { "type": "array" },
+        "expiresAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "text", "backgroundStyle", "visibility", "viewerUids", "reactions", "expiresAtEpochMs", "createdAt", "updatedAt"]
+    },
+    "CallRecord": {
+      "title": "CallRecord",
+      "description": "User call log entry for voice, video, or group call sessions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "peerUserId": { "type": "string" },
+        "peerName": { "type": "string" },
+        "callType": { "type": "string", "enum": ["voice", "video", "group_voice", "group_video"] },
+        "direction": { "type": "string", "enum": ["outgoing", "incoming", "missed"] },
+        "status": { "type": "string", "enum": ["ringing", "connected", "ended", "missed"] },
+        "durationSeconds": { "type": "integer" },
+        "encrypted": { "type": "boolean" },
+        "lowDataMode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "peerUserId", "peerName", "callType", "direction", "status", "durationSeconds", "encrypted", "lowDataMode", "createdAt", "updatedAt"]
+    },
+    "AbuseReport": {
+      "title": "AbuseReport",
+      "description": "Google Play UGC moderation report submitted by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["user", "message", "channel", "status"] },
+        "targetId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["submitted"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetType", "targetId", "reason", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and private settings."
+    },
+    "/users/{userId}/blocked/{blockedUid}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Owner-only blocked contacts list."
+    },
+    "/users/{userId}/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallRecord" },
+      "description": "Owner-only voice and video call history records."
+    },
+    "/directory/{userId}": {
+      "schema": { "$ref": "#/entities/DirectoryEntry" },
+      "description": "Public non-PII user discovery and E2E public key directory."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Private 1-to-1 chats, encrypted groups, and saved notes."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Messages inside a conversation with denormalized memberUids."
+    },
+    "/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/Channel" },
+      "description": "Public and private broadcast channels and communities."
+    },
+    "/channels/{channelId}/posts/{postId}": {
+      "schema": { "$ref": "#/entities/ChannelPost" },
+      "description": "Broadcast announcements inside a channel."
+    },
+    "/status_updates/{statusId}": {
+      "schema": { "$ref": "#/entities/StatusUpdate" },
+      "description": "24-hour status updates and stories."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/AbuseReport" },
+      "description": "Immutable UGC abuse and spam moderation reports."
+    }
+  }
+}

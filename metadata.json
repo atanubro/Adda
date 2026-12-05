@@ -1,0 +1,6 @@
+{
+  "name": "Adda",
+  "description": "Adda — Connect. Communicate. Stay Together. Secure real-time messaging, groups, communities, channels, status updates, call logs, and consent-gated AI smart tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

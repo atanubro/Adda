@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Adda</string>
+    <string name="app_tagline">Connect. Communicate. Stay Together.</string>
+    <string name="sign_in_with_google">Continue with Google</string>
+    <string name="auth_hero_desc">Adda communication illustration</string>
+    <string name="nav_chats">Chats</string>
+    <string name="nav_calls">Calls</string>
+    <string name="nav_updates">Updates</string>
+    <string name="nav_communities">Communities</string>
+    <string name="nav_settings">Settings</string>
+    <string name="new_conversation">New conversation</string>
+    <string name="send_message">Send message</string>
+    <string name="back_button">Navigate back</string>
+    <string name="search_messages">Search</string>
+</resources>
