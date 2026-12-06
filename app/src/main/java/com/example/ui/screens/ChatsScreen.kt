@@ -78,6 +78,8 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.SkeletonListPlaceholder
 import com.example.ui.components.SphereAvatar
+import com.example.ui.components.UserStatusBadge
+import com.example.ui.components.UserStatusSelectorRow
 import com.example.ui.components.formatTimestampShort
 import com.example.viewmodel.UiState
 
@@ -95,7 +97,9 @@ fun ChatsTabScreen(
     onSelectConversation: (Conversation) -> Unit,
     onStartDirectChat: (DirectoryEntry) -> Unit,
     onCreateGroupChat: (String, List<String>, String, Long, Long) -> Unit,
-    onUpdateConvPrefs: (String, Boolean?, Boolean?, Boolean?, Boolean?, String?, Long?) -> Unit
+    onUpdateConvPrefs: (String, Boolean?, Boolean?, Boolean?, Boolean?, String?, Long?) -> Unit,
+    currentUserStatus: String = "online",
+    onUpdateUserStatus: (String) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedFolder by remember { mutableStateOf("all") }
@@ -104,6 +108,9 @@ fun ChatsTabScreen(
     var unlockError by remember { mutableStateOf<String?>(null) }
 
     val blockedIds = remember(blockedUsers) { blockedUsers.map { it.blockedUserId }.toSet() }
+    val directoryStatusMap = remember(directoryState) {
+        ((directoryState as? UiState.Success)?.data ?: emptyList()).associate { it.userId to it.onlineStatus }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Search bar
@@ -126,6 +133,28 @@ fun ChatsTabScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .testTag("chats_search_input")
         )
+
+        // User availability status bar (synced in real time with Firestore)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Status:",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.width(8.dp))
+            UserStatusSelectorRow(
+                currentStatus = currentUserStatus,
+                onStatusSelected = onUpdateUserStatus,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("chats_status_selector")
+            )
+        }
 
         // Chat folder filter chips
         val folders = listOf(
@@ -185,9 +214,11 @@ fun ChatsTabScreen(
                     ) {
                         items(filtered, key = { it.id }) { conv ->
                             val draft = preferences.drafts[conv.id]
+                            val peerStatus = if (conv.kind == "direct") directoryStatusMap[conv.peerUserId] else null
                             ConversationRow(
                                 conversation = conv,
                                 draftText = draft,
+                                peerAvailabilityStatus = peerStatus,
                                 onClick = {
                                     if (conv.locked && preferences.appLockPinHash.isNotBlank()) {
                                         lockedPromptConv = conv
@@ -282,6 +313,7 @@ fun ChatsTabScreen(
 private fun ConversationRow(
     conversation: Conversation,
     draftText: String?,
+    peerAvailabilityStatus: String?,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleMute: () -> Unit,
@@ -321,7 +353,7 @@ private fun ConversationRow(
                 SphereAvatar(
                     name = conversation.title,
                     size = 50.dp,
-                    online = conversation.kind == "direct",
+                    availabilityStatus = peerAvailabilityStatus,
                     accentSeed = conversation.id
                 )
             }
@@ -341,6 +373,13 @@ private fun ConversationRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                    if (!peerAvailabilityStatus.isNullOrBlank()) {
+                        Spacer(Modifier.width(6.dp))
+                        UserStatusBadge(
+                            status = peerAvailabilityStatus,
+                            modifier = Modifier.testTag("chat_row_status_${conversation.id}")
+                        )
+                    }
                     Spacer(Modifier.width(6.dp))
                     if (conversation.encrypted) {
                         Icon(
@@ -541,11 +580,29 @@ private fun NewConversationSheet(
                                     .padding(vertical = 10.dp, horizontal = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                SphereAvatar(name = entry.displayName, avatarUrl = entry.avatarUrl, size = 44.dp, online = entry.onlineStatus == "online")
+                                SphereAvatar(
+                                    name = entry.displayName,
+                                    avatarUrl = entry.avatarUrl,
+                                    size = 44.dp,
+                                    availabilityStatus = entry.onlineStatus
+                                )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(entry.displayName, style = MaterialTheme.typography.titleSmall)
-                                    Text("@${entry.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "@${entry.username}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        UserStatusBadge(
+                                            status = entry.onlineStatus,
+                                            modifier = Modifier.testTag("contact_status_${entry.userId}")
+                                        )
+                                    }
                                 }
                                 Surface(
                                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -611,7 +668,12 @@ private fun NewConversationSheet(
                                         if (it) selectedMembers.add(entry.userId) else selectedMembers.remove(entry.userId)
                                     }
                                 )
-                                Text("${entry.displayName} (@${entry.username})", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = "${entry.displayName} (@${entry.username})",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                UserStatusBadge(status = entry.onlineStatus)
                             }
                         }
                     }

@@ -17,6 +17,7 @@ import com.example.data.model.Conversation
 import com.example.data.model.DirectoryEntry
 import com.example.data.model.Message
 import com.example.data.model.StatusUpdate
+import com.example.data.model.TypingIndicator
 import com.example.data.model.UserProfile
 import com.example.data.repository.ConnectSphereRepository
 import com.example.data.repository.SafetyCheckResult
@@ -114,6 +115,24 @@ class ConnectSphereViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
 
+    val activeTypingUsers: StateFlow<List<TypingIndicator>> = _selectedConversationId
+        .flatMapLatest { convId ->
+            if (convId.isNullOrBlank()) {
+                flowOf(emptyList())
+            } else {
+                repository.observeTypingUsers(convId, currentUserId)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        Log.w(TAG, "Typing indicator observer error", firestoreError ?: error)
+                        emit(emptyList())
+                    }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
     private val _selectedChannelId = MutableStateFlow<String?>(null)
     val selectedChannelId: StateFlow<String?> = _selectedChannelId.asStateFlow()
 
@@ -187,6 +206,17 @@ class ConnectSphereViewModel(
         val state = userProfile.value
         val name = (state as? UiState.Success)?.data?.displayName
         return if (!name.isNullOrBlank()) name else "Adda Member"
+    }
+
+    fun updateAvailabilityStatus(status: String) {
+        viewModelScope.launch {
+            repository.updateUserStatus(status)
+                .onSuccess {
+                    val label = status.replaceFirstChar { it.uppercase() }
+                    _snackbarMessage.value = "Status updated to $label"
+                }
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Failed to update status" }
+        }
     }
 
     fun findPeerPublicKey(conversation: Conversation): String? {
@@ -267,6 +297,7 @@ class ConnectSphereViewModel(
         attachmentLabel: String? = null,
         attachmentUri: String? = null,
         voiceDurationSec: Long? = null,
+        voiceWaveform: String? = null,
         pollQuestion: String? = null,
         pollOptions: List<String>? = null,
         silent: Boolean = false,
@@ -283,6 +314,7 @@ class ConnectSphereViewModel(
                 attachmentLabel = attachmentLabel,
                 attachmentUri = attachmentUri,
                 voiceDurationSec = voiceDurationSec,
+                voiceWaveform = voiceWaveform,
                 pollQuestion = pollQuestion,
                 pollOptions = pollOptions,
                 silent = silent,
@@ -290,9 +322,16 @@ class ConnectSphereViewModel(
                 peerPublicKeyB64 = peerPub
             ).onSuccess {
                 prefsRepository.saveDraft(conversation.id, "")
+                repository.setTypingStatus(conversation, currentDisplayName(), typing = false)
             }.onFailure {
                 _snackbarMessage.value = it.localizedMessage ?: "Could not send message"
             }
+        }
+    }
+
+    fun setTypingStatus(conversation: Conversation, typing: Boolean) {
+        viewModelScope.launch {
+            repository.setTypingStatus(conversation, currentDisplayName(), typing)
         }
     }
 
@@ -313,6 +352,7 @@ class ConnectSphereViewModel(
     fun toggleReaction(conversationId: String, message: Message, emoji: String) {
         viewModelScope.launch {
             repository.toggleReaction(conversationId, message, emoji)
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Could not update reaction" }
         }
     }
 

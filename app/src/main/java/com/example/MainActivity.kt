@@ -99,6 +99,7 @@ import com.example.ui.screens.CommunitiesTabScreen
 import com.example.ui.screens.ConversationScreen
 import com.example.ui.screens.SettingsTabScreen
 import com.example.ui.screens.UpdatesTabScreen
+import com.example.ui.screens.UserProfileScreen
 import com.example.ui.theme.ConnectSphereTheme
 import com.example.viewmodel.ConnectSphereViewModel
 import com.example.viewmodel.UiState
@@ -214,6 +215,7 @@ private fun AuthenticatedConnectSphereShell(
     val blockedUsersState by viewModel.blockedUsers.collectAsStateWithLifecycle()
     val selectedConversationId by viewModel.selectedConversationId.collectAsStateWithLifecycle()
     val activeMessagesState by viewModel.activeMessages.collectAsStateWithLifecycle()
+    val activeTypingUsers by viewModel.activeTypingUsers.collectAsStateWithLifecycle()
     val selectedChannelId by viewModel.selectedChannelId.collectAsStateWithLifecycle()
     val activeChannelPostsState by viewModel.activeChannelPosts.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
@@ -224,6 +226,7 @@ private fun AuthenticatedConnectSphereShell(
     var appUnlocked by rememberSaveable(currentUserId) { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showNewChatSheet by remember { mutableStateOf(false) }
+    var showUserProfile by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(snackbarMessage) {
@@ -264,6 +267,11 @@ private fun AuthenticatedConnectSphereShell(
         val list = (channelsState as? UiState.Success)?.data ?: emptyList()
         list.firstOrNull { it.id == selectedChannelId }
     }
+    val currentUserStatus = (userProfileState as? UiState.Success)?.data?.onlineStatus ?: "online"
+    val directoryById = remember(directoryState) {
+        ((directoryState as? UiState.Success)?.data ?: emptyList()).associateBy { it.userId }
+    }
+    val activePeerStatus = activeConversation?.peerUserId?.takeIf { it.isNotBlank() }?.let { directoryById[it]?.onlineStatus }
 
     // 3-tier Adaptive Layout: Compact (Phone), Medium (Foldable/Portrait Tablet), Expanded (Desktop/Multi-Window >=840dp)
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -333,7 +341,23 @@ private fun AuthenticatedConnectSphereShell(
                 onMarkMessagesRead = { msgs -> viewModel.markConversationRead(activeConversation.id, msgs) },
                 onShowNotice = viewModel::showMessage,
                 snackbarHostState = snackbarHostState,
-                embeddedPane = false
+                embeddedPane = false,
+                peerAvailabilityStatus = activePeerStatus,
+                typingUsers = activeTypingUsers,
+                onTypingChanged = { typing -> viewModel.setTypingStatus(activeConversation, typing) },
+                onSendVoiceMessage = { audioDataUri, durationSec, waveformCsv, reply, silent ->
+                    viewModel.sendMessage(
+                        conversation = activeConversation,
+                        plaintext = "Voice message (${durationSec}s)",
+                        messageType = "voice",
+                        replyTo = reply,
+                        attachmentLabel = "Voice Note",
+                        attachmentUri = audioDataUri,
+                        voiceDurationSec = durationSec,
+                        voiceWaveform = waveformCsv,
+                        silent = silent
+                    )
+                }
             )
             return@BoxWithConstraints
         }
@@ -347,6 +371,17 @@ private fun AuthenticatedConnectSphereShell(
                 onPublishPost = { content -> viewModel.publishChannelPost(activeChannel, content) },
                 onReactPost = { post, emoji -> viewModel.reactChannelPost(activeChannel.id, post, emoji) },
                 snackbarHostState = snackbarHostState,
+                embeddedPane = false
+            )
+            return@BoxWithConstraints
+        }
+
+        if (!useExpandedSplitPane && showUserProfile) {
+            UserProfileScreen(
+                userProfileState = userProfileState,
+                onBack = { showUserProfile = false },
+                onUpdateProfile = viewModel::updateProfile,
+                onUpdateStatus = viewModel::updateAvailabilityStatus,
                 embeddedPane = false
             )
             return@BoxWithConstraints
@@ -467,7 +502,9 @@ private fun AuthenticatedConnectSphereShell(
                                         onCreateGroupChat = { title, members, folder, disappear, slow ->
                                             viewModel.createGroupChat(title, members, folder, disappear, slow)
                                         },
-                                        onUpdateConvPrefs = viewModel::updateConversationPrefs
+                                        onUpdateConvPrefs = viewModel::updateConversationPrefs,
+                                        currentUserStatus = currentUserStatus,
+                                        onUpdateUserStatus = viewModel::updateAvailabilityStatus
                                     )
                                 }
                             }
@@ -551,7 +588,23 @@ private fun AuthenticatedConnectSphereShell(
                                                 onMarkMessagesRead = { msgs -> viewModel.markConversationRead(activeConversation.id, msgs) },
                                                 onShowNotice = viewModel::showMessage,
                                                 snackbarHostState = snackbarHostState,
-                                                embeddedPane = true
+                                                embeddedPane = true,
+                                                peerAvailabilityStatus = activePeerStatus,
+                                                typingUsers = activeTypingUsers,
+                                                onTypingChanged = { typing -> viewModel.setTypingStatus(activeConversation, typing) },
+                                                onSendVoiceMessage = { audioDataUri, durationSec, waveformCsv, reply, silent ->
+                                                    viewModel.sendMessage(
+                                                        conversation = activeConversation,
+                                                        plaintext = "Voice message (${durationSec}s)",
+                                                        messageType = "voice",
+                                                        replyTo = reply,
+                                                        attachmentLabel = "Voice Note",
+                                                        attachmentUri = audioDataUri,
+                                                        voiceDurationSec = durationSec,
+                                                        voiceWaveform = waveformCsv,
+                                                        silent = silent
+                                                    )
+                                                }
                                             )
                                         } else {
                                             DesktopConversationPlaceholder(
@@ -666,43 +719,66 @@ private fun AuthenticatedConnectSphereShell(
                                 communitiesPane(Modifier.fillMaxSize())
                             }
                         }
-                        4 -> Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .widthIn(max = if (useExpandedSplitPane) 760.dp else 1200.dp)
-                                    .fillMaxSize()
-                            ) {
-                                SettingsTabScreen(
-                                    userProfileState = userProfileState,
-                                    blockedUsersState = blockedUsersState,
-                                    preferences = preferences,
-                                    onUpdateProfile = viewModel::updateProfile,
-                                    onThemeModeChange = viewModel::setThemeMode,
-                                    onWallpaperChange = viewModel::setWallpaperStyle,
-                                    onFontScaleChange = viewModel::setFontScale,
-                                    onAiConsentChange = viewModel::setAiConsent,
-                                    onAiLanguageChange = viewModel::setPreferredAiLanguage,
-                                    onSetAppLockPin = viewModel::setAppLockPin,
-                                    onScreenshotProtectionChange = viewModel::setScreenshotProtection,
-                                    onLowDataCallsChange = viewModel::setLowDataCalls,
-                                    onWifiOnlyDownloadsChange = viewModel::setWifiOnlyDownloads,
-                                    onNotificationsMutedChange = viewModel::setNotificationsMuted,
-                                    onVibrationChange = viewModel::setVibrationEnabled,
-                                    onUnblockUser = viewModel::unblockUser,
-                                    onClearCache = viewModel::clearLocalCache,
-                                    onSubmitReport = viewModel::submitReport,
-                                    onSignOut = {
-                                        signOutUser(credentialManager, scope)
-                                    },
-                                    onDeleteAccount = {
-                                        viewModel.deleteAccount {
+                        4 -> {
+                            val settingsPane: @Composable (Modifier) -> Unit = { paneModifier ->
+                                Box(modifier = paneModifier) {
+                                    SettingsTabScreen(
+                                        userProfileState = userProfileState,
+                                        blockedUsersState = blockedUsersState,
+                                        preferences = preferences,
+                                        onUpdateProfile = viewModel::updateProfile,
+                                        onThemeModeChange = viewModel::setThemeMode,
+                                        onWallpaperChange = viewModel::setWallpaperStyle,
+                                        onFontScaleChange = viewModel::setFontScale,
+                                        onAiConsentChange = viewModel::setAiConsent,
+                                        onAiLanguageChange = viewModel::setPreferredAiLanguage,
+                                        onSetAppLockPin = viewModel::setAppLockPin,
+                                        onScreenshotProtectionChange = viewModel::setScreenshotProtection,
+                                        onLowDataCallsChange = viewModel::setLowDataCalls,
+                                        onWifiOnlyDownloadsChange = viewModel::setWifiOnlyDownloads,
+                                        onNotificationsMutedChange = viewModel::setNotificationsMuted,
+                                        onVibrationChange = viewModel::setVibrationEnabled,
+                                        onUnblockUser = viewModel::unblockUser,
+                                        onClearCache = viewModel::clearLocalCache,
+                                        onSubmitReport = viewModel::submitReport,
+                                        onSignOut = {
                                             signOutUser(credentialManager, scope)
-                                        }
+                                        },
+                                        onDeleteAccount = {
+                                            viewModel.deleteAccount {
+                                                signOutUser(credentialManager, scope)
+                                            }
+                                        },
+                                        onOpenUserProfile = { showUserProfile = true },
+                                        onUpdateUserStatus = viewModel::updateAvailabilityStatus
+                                    )
+                                }
+                            }
+                            if (useExpandedSplitPane && showUserProfile) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    settingsPane(Modifier.width(420.dp).fillMaxHeight())
+                                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                        UserProfileScreen(
+                                            userProfileState = userProfileState,
+                                            onBack = { showUserProfile = false },
+                                            onUpdateProfile = viewModel::updateProfile,
+                                            onUpdateStatus = viewModel::updateAvailabilityStatus,
+                                            embeddedPane = true
+                                        )
                                     }
-                                )
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    settingsPane(
+                                        Modifier
+                                            .widthIn(max = if (useExpandedSplitPane) 760.dp else 1200.dp)
+                                            .fillMaxSize()
+                                    )
+                                }
                             }
                         }
                     }

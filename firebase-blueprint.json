@@ -16,7 +16,7 @@
         "showLastSeen": { "type": "boolean", "description": "Whether last-seen presence is visible." },
         "readReceiptsEnabled": { "type": "boolean", "description": "Whether read receipts are sent." },
         "profilePhotoPrivacy": { "type": "string", "enum": ["everyone", "contacts", "nobody"] },
-        "onlineStatus": { "type": "string", "enum": ["online", "away", "offline"] },
+        "onlineStatus": { "type": "string", "enum": ["online", "away", "busy", "offline"] },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
       },
@@ -34,7 +34,7 @@
         "avatarUrl": { "type": "string" },
         "publicKeyB64": { "type": "string" },
         "safetyFingerprint": { "type": "string" },
-        "onlineStatus": { "type": "string", "enum": ["online", "away", "offline"] },
+        "onlineStatus": { "type": "string", "enum": ["online", "away", "busy", "offline"] },
         "searchable": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -100,6 +100,7 @@
         "attachmentLabel": { "type": "string" },
         "attachmentUri": { "type": "string" },
         "voiceDurationSec": { "type": "integer" },
+        "voiceWaveform": { "type": "string" },
         "pollQuestion": { "type": "string" },
         "pollOptions": { "type": "array" },
         "pollVotes": { "type": "array" },
@@ -115,6 +116,20 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["conversationId", "memberUids", "senderId", "senderName", "body", "encrypted", "messageType", "reactions", "starredByUids", "readByUids", "edited", "deletedForEveryone", "silent", "viewOnce", "viewOnceOpened", "createdAt", "updatedAt"]
+    },
+    "TypingIndicator": {
+      "title": "TypingIndicator",
+      "description": "Real-time per-user typing state inside a conversation with denormalized memberUids.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "typing": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "userId", "displayName", "memberUids", "typing", "updatedAt"]
     },
     "Channel": {
       "title": "Channel",
@@ -228,6 +243,10 @@
     "/conversations/{conversationId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/Message" },
       "description": "Messages inside a conversation with denormalized memberUids."
+    },
+    "/conversations/{conversationId}/typing/{typingUserId}": {
+      "schema": { "$ref": "#/entities/TypingIndicator" },
+      "description": "Real-time per-member typing presence inside a conversation."
     },
     "/channels/{channelId}": {
       "schema": { "$ref": "#/entities/Channel" },

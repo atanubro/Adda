@@ -73,6 +73,9 @@ import com.example.data.model.BlockedUser
 import com.example.data.model.UserProfile
 import com.example.ui.components.QrIdentityMatrix
 import com.example.ui.components.SphereAvatar
+import com.example.ui.components.UserStatusBadge
+import com.example.ui.components.UserStatusSelectorRow
+import com.example.ui.components.formatJoinDate
 import com.example.ui.theme.DangerCrimson
 import com.example.ui.theme.MonoFontFamily
 import com.example.viewmodel.UiState
@@ -100,7 +103,9 @@ fun SettingsTabScreen(
     onClearCache: () -> Unit,
     onSubmitReport: (String, String, String, String) -> Unit,
     onSignOut: () -> Unit,
-    onDeleteAccount: () -> Unit
+    onDeleteAccount: () -> Unit,
+    onOpenUserProfile: () -> Unit = {},
+    onUpdateUserStatus: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val profile = (userProfileState as? UiState.Success)?.data
@@ -128,54 +133,88 @@ fun SettingsTabScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // 1. My Profile Card
+        // 1. My Profile Card (tap to open full Firestore UserProfileScreen)
         item {
             Card(
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenUserProfile() }
+                    .testTag("open_user_profile_card")
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SphereAvatar(
-                        name = profile?.displayName ?: "Adda User",
-                        avatarUrl = profile?.avatarUrl,
-                        size = 58.dp,
-                        online = true
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = profile?.displayName ?: "Loading profile...",
-                            style = MaterialTheme.typography.titleLarge
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SphereAvatar(
+                            name = profile?.displayName ?: "Adda User",
+                            avatarUrl = profile?.avatarUrl,
+                            size = 58.dp,
+                            availabilityStatus = profile?.onlineStatus ?: "online"
                         )
-                        Text(
-                            text = "@${profile?.username ?: "..."}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        profile?.bio?.takeIf { it.isNotBlank() }?.let { bioText ->
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = bioText,
-                                style = MaterialTheme.typography.bodySmall,
+                                text = profile?.displayName ?: "Loading profile...",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "@${profile?.username ?: "..."}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                UserStatusBadge(status = profile?.onlineStatus ?: "online")
+                            }
+                            Text(
+                                text = formatJoinDate(profile?.joinDate),
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            profile?.bio?.takeIf { it.isNotBlank() }?.let { bioText ->
+                                Text(
+                                    text = bioText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { showQrDialog = true },
+                            modifier = Modifier.testTag("settings_qr_button")
+                        ) {
+                            Icon(Icons.Filled.QrCode2, contentDescription = "Show QR code", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        IconButton(
+                            onClick = { showEditProfileDialog = true },
+                            modifier = Modifier.testTag("settings_edit_profile_button")
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Edit profile")
                         }
                     }
-                    IconButton(
-                        onClick = { showQrDialog = true },
-                        modifier = Modifier.testTag("settings_qr_button")
-                    ) {
-                        Icon(Icons.Filled.QrCode2, contentDescription = "Show QR code", tint = MaterialTheme.colorScheme.primary)
-                    }
-                    IconButton(
-                        onClick = { showEditProfileDialog = true },
-                        modifier = Modifier.testTag("settings_edit_profile_button")
-                    ) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Edit profile")
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                    )
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text(
+                            text = "My Availability Status",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        UserStatusSelectorRow(
+                            currentStatus = profile?.onlineStatus ?: "online",
+                            onStatusSelected = onUpdateUserStatus,
+                            modifier = Modifier.testTag("settings_status_selector")
+                        )
                     }
                 }
             }

@@ -68,6 +68,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.SkeletonListPlaceholder
 import com.example.ui.components.SphereAvatar
+import com.example.ui.components.UserStatusBadge
 import com.example.ui.components.formatDuration
 import com.example.ui.components.formatTimestampShort
 import com.example.ui.theme.DangerCrimson
@@ -85,6 +86,9 @@ fun CallsTabScreen(
     onStartCall: (peerUserId: String, peerName: String, callType: String) -> Unit
 ) {
     var showNewCallSheet by remember { mutableStateOf(false) }
+    val directoryStatusMap = remember(directoryState) {
+        ((directoryState as? UiState.Success)?.data ?: emptyList()).associate { it.userId to it.onlineStatus }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Quick Call Launcher Card
@@ -157,6 +161,7 @@ fun CallsTabScreen(
                         items(callsState.data, key = { it.id }) { call ->
                             CallHistoryRow(
                                 call = call,
+                                peerAvailabilityStatus = directoryStatusMap[call.peerUserId],
                                 onRedialVoice = { onStartCall(call.peerUserId, call.peerName, "voice") },
                                 onRedialVideo = { onStartCall(call.peerUserId, call.peerName, "video") }
                             )
@@ -223,11 +228,26 @@ fun CallsTabScreen(
                                     .padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                SphereAvatar(name = peer.displayName, avatarUrl = peer.avatarUrl, size = 44.dp, online = true)
+                                SphereAvatar(
+                                    name = peer.displayName,
+                                    avatarUrl = peer.avatarUrl,
+                                    size = 44.dp,
+                                    availabilityStatus = peer.onlineStatus
+                                )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(peer.displayName, style = MaterialTheme.typography.titleSmall)
-                                    Text("@${peer.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "@${peer.username}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        UserStatusBadge(status = peer.onlineStatus)
+                                    }
                                 }
                                 IconButton(onClick = {
                                     showNewCallSheet = false
@@ -254,6 +274,7 @@ fun CallsTabScreen(
 @Composable
 private fun CallHistoryRow(
     call: CallRecord,
+    peerAvailabilityStatus: String?,
     onRedialVoice: () -> Unit,
     onRedialVideo: () -> Unit
 ) {
@@ -271,7 +292,12 @@ private fun CallHistoryRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SphereAvatar(name = call.peerName, size = 48.dp, accentSeed = call.peerUserId)
+        SphereAvatar(
+            name = call.peerName,
+            size = 48.dp,
+            availabilityStatus = peerAvailabilityStatus,
+            accentSeed = call.peerUserId
+        )
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

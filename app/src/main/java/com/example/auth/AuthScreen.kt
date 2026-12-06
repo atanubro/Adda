@@ -120,7 +120,7 @@ fun AuthScreen(
                                 .size(68.dp)
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(Color.White)
-                                .padding(6.dp),
+                                .padding(4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
@@ -361,7 +361,7 @@ private fun AuthBrandHeroCard() {
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(54.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.White)
                     .padding(4.dp),

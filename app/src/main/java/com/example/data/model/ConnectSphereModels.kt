@@ -3,6 +3,7 @@ package com.example.data.model
 import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
@@ -24,7 +25,11 @@ data class UserProfile(
     val onlineStatus: String = "online",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    @get:Exclude
+    val joinDate: Timestamp?
+        get() = createdAt
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -97,6 +102,7 @@ data class Message(
     val attachmentLabel: String = "",
     val attachmentUri: String = "",
     val voiceDurationSec: Long = 0L,
+    val voiceWaveform: String = "",
     val pollQuestion: String = "",
     val pollOptions: List<String> = emptyList(),
     val pollVotes: List<String> = emptyList(),
@@ -109,6 +115,18 @@ data class Message(
     val viewOnce: Boolean = false,
     val viewOnceOpened: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class TypingIndicator(
+    @DocumentId val id: String = "",
+    val conversationId: String = "",
+    val userId: String = "",
+    val displayName: String = "",
+    val memberUids: List<String> = emptyList(),
+    val typing: Boolean = false,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 

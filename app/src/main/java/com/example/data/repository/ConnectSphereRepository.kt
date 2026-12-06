@@ -13,6 +13,7 @@ import com.example.data.model.Conversation
 import com.example.data.model.DirectoryEntry
 import com.example.data.model.Message
 import com.example.data.model.StatusUpdate
+import com.example.data.model.TypingIndicator
 import com.example.data.model.UserProfile
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -305,6 +306,32 @@ class ConnectSphereRepository(
         )
     }
 
+    fun observeTypingUsers(conversationId: String, userId: String): Flow<List<TypingIndicator>> = flow {
+        val path = "conversations/$conversationId/typing"
+        emitAll(
+            db.collection("conversations").document(conversationId)
+                .collection("typing")
+                .whereArrayContains("memberUids", userId)
+                .snapshots()
+                .map { snap ->
+                    val cutoffMs = System.currentTimeMillis() - 15_000L
+                    snap.toObjects(
+                        TypingIndicator::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).filter { indicator ->
+                        indicator.typing &&
+                            indicator.userId.isNotBlank() &&
+                            indicator.userId != userId &&
+                            (indicator.updatedAt == null || indicator.updatedAt.toDate().time >= cutoffMs)
+                    }.sortedBy { it.displayName.lowercase() }
+                }
+                .catch { error ->
+                    logIfSignedIn(error, userId, OperationType.LIST, path)
+                    throw error
+                }
+        )
+    }
+
     fun observePublicChannels(userId: String): Flow<List<Channel>> = flow {
         val path = "channels"
         emitAll(
@@ -448,6 +475,30 @@ class ConnectSphereRepository(
         }
     }
 
+    suspend fun updateUserStatus(status: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val normalized = status.trim().lowercase()
+        if (normalized !in setOf("online", "away", "busy", "offline")) {
+            return Result.failure(IllegalArgumentException("Unsupported availability status: $status"))
+        }
+        return try {
+            val payload = mapOf(
+                "onlineStatus" to normalized,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            val batch = db.batch()
+            batch.update(db.collection("users").document(uid), payload)
+            batch.update(db.collection("directory").document(uid), payload)
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$uid")
+            Result.failure(e)
+        }
+    }
+
     // --- Conversation & Messaging Mutations ---
 
     suspend fun createDirectConversation(peer: DirectoryEntry): Result<String> {
@@ -547,6 +598,7 @@ class ConnectSphereRepository(
         attachmentLabel: String? = null,
         attachmentUri: String? = null,
         voiceDurationSec: Long? = null,
+        voiceWaveform: String? = null,
         pollQuestion: String? = null,
         pollOptions: List<String>? = null,
         silent: Boolean = false,
@@ -598,8 +650,9 @@ class ConnectSphereRepository(
                 "replyToMessageId" to replyTo?.id?.takeIf { it.isNotBlank() },
                 "replyToPreview" to replyTo?.let { "${it.senderName}: ${it.body.take(80)}" }?.take(160),
                 "attachmentLabel" to attachmentLabel?.take(180),
-                "attachmentUri" to attachmentUri?.take(500),
+                "attachmentUri" to attachmentUri?.take(450_000),
                 "voiceDurationSec" to voiceDurationSec,
+                "voiceWaveform" to voiceWaveform?.take(180),
                 "pollQuestion" to pollQuestion?.take(200),
                 "pollOptions" to pollOptions?.take(6),
                 "pollVotes" to if (messageType == "poll") emptyList<String>() else null,
@@ -788,25 +841,58 @@ class ConnectSphereRepository(
         }
     }
 
-    suspend fun markMessagesAsRead(conversationId: String, messages: List<Message>): Result<Unit> {
+    suspend fun setTypingStatus(
+        conversation: Conversation,
+        displayName: String,
+        typing: Boolean
+    ): Result<Unit> {
         val uid = try { requireUserId() } catch (e: Exception) { return Result.failure(e) }
-        val unread = messages.filter { it.id.isNotBlank() && it.senderId != uid && uid !in it.readByUids }.take(25)
-        if (unread.isEmpty()) return Result.success(Unit)
+        val convId = conversation.id
+        if (convId.isBlank() || conversation.kind == "saved_notes") return Result.success(Unit)
+        val members = (conversation.memberUids + uid).distinct().take(50)
         return try {
-            val batch = db.batch()
-            unread.forEach { msg ->
-                val ref = db.collection("conversations").document(conversationId)
-                    .collection("messages").document(msg.id)
-                val nextReaders = (msg.readByUids + uid).distinct().take(50)
-                batch.update(
-                    ref,
+            db.collection("conversations").document(convId)
+                .collection("typing").document(uid)
+                .set(
                     mapOf(
-                        "readByUids" to nextReaders,
+                        "conversationId" to convId,
+                        "userId" to uid,
+                        "displayName" to displayName.trim().take(60).ifBlank { "Member" },
+                        "memberUids" to members,
+                        "typing" to typing,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "conversations/$convId/typing/$uid")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markMessagesAsRead(conversationId: String, messages: List<Message>): Result<Unit> {
+        val uid = try { requireUserId() } catch (e: Exception) { return Result.failure(e) }
+        val unread = messages.filter { it.id.isNotBlank() && it.senderId != uid && uid !in it.readByUids }
+        if (unread.isEmpty()) return Result.success(Unit)
+        return try {
+            unread.chunked(25).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { msg ->
+                    val ref = db.collection("conversations").document(conversationId)
+                        .collection("messages").document(msg.id)
+                    val nextReaders = (msg.readByUids + uid).distinct().take(50)
+                    batch.update(
+                        ref,
+                        mapOf(
+                            "readByUids" to nextReaders,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                batch.commit().await()
             }
-            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

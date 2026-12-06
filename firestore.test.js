@@ -238,6 +238,49 @@ test("Conversations and Messages enforce membership isolation and action-based u
         updatedAt: pastDate(1000),
       })
   );
+  // Alice sends a voice message with audio data URI & waveform stored in Firestore
+  await assertSucceeds(
+    aliceDb
+      .collection("conversations")
+      .doc("conv_1")
+      .collection("messages")
+      .doc("msg_voice_1")
+      .set({
+        conversationId: "conv_1",
+        memberUids: [ALICE_UID, BOB_UID],
+        senderId: ALICE_UID,
+        senderName: "Alice",
+        body: "Voice message (4s)",
+        encrypted: false,
+        messageType: "voice",
+        attachmentLabel: "Voice Note",
+        attachmentUri: "data:audio/mp4;base64,AAAAIGZ0eXBpc29t",
+        voiceDurationSec: 4,
+        voiceWaveform: "15,42,80,65,30,90,50,20",
+        reactions: [],
+        starredByUids: [],
+        readByUids: [ALICE_UID],
+        edited: false,
+        deletedForEveryone: false,
+        silent: false,
+        viewOnce: false,
+        viewOnceOpened: false,
+        createdAt: created,
+        updatedAt: created,
+      })
+  );
+  // Bob reacts to Alice's voice message
+  await assertSucceeds(
+    bobDb
+      .collection("conversations")
+      .doc("conv_1")
+      .collection("messages")
+      .doc("msg_voice_1")
+      .update({
+        reactions: [`${BOB_UID}:❤️`],
+        updatedAt: pastDate(900),
+      })
+  );
   // Mallory cannot read or write messages
   await assertFails(
     malloryDb
@@ -245,6 +288,56 @@ test("Conversations and Messages enforce membership isolation and action-based u
       .doc("conv_1")
       .collection("messages")
       .doc("msg_1")
+      .get()
+  );
+
+  // Typing indicators: Alice can broadcast her own typing status and Bob can observe it
+  await assertSucceeds(
+    aliceDb
+      .collection("conversations")
+      .doc("conv_1")
+      .collection("typing")
+      .doc(ALICE_UID)
+      .set({
+        conversationId: "conv_1",
+        userId: ALICE_UID,
+        displayName: "Alice",
+        memberUids: [ALICE_UID, BOB_UID],
+        typing: true,
+        updatedAt: pastDate(1000),
+      })
+  );
+  await assertSucceeds(
+    bobDb
+      .collection("conversations")
+      .doc("conv_1")
+      .collection("typing")
+      .where("memberUids", "array-contains", BOB_UID)
+      .get()
+  );
+  // Bob cannot spoof Alice's typing document
+  await assertFails(
+    bobDb
+      .collection("conversations")
+      .doc("conv_1")
+      .collection("typing")
+      .doc(ALICE_UID)
+      .set({
+        conversationId: "conv_1",
+        userId: ALICE_UID,
+        displayName: "Alice",
+        memberUids: [ALICE_UID, BOB_UID],
+        typing: false,
+        updatedAt: pastDate(500),
+      })
+  );
+  // Mallory cannot read or write typing indicators
+  await assertFails(
+    malloryDb
+      .collection("conversations")
+      .doc("conv_1")
+      .collection("typing")
+      .doc(ALICE_UID)
       .get()
   );
 });

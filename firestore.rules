@@ -49,7 +49,7 @@ service cloud.firestore {
         data.showLastSeen is bool &&
         data.readReceiptsEnabled is bool &&
         data.profilePhotoPrivacy in ['everyone', 'contacts', 'nobody'] &&
-        data.onlineStatus in ['online', 'away', 'offline'] &&
+        data.onlineStatus in ['online', 'away', 'busy', 'offline'] &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -62,7 +62,7 @@ service cloud.firestore {
         (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500)) &&
         (!('publicKeyB64' in data) || (data.publicKeyB64 is string && data.publicKeyB64.size() <= 512)) &&
         (!('safetyFingerprint' in data) || (data.safetyFingerprint is string && data.safetyFingerprint.size() <= 80)) &&
-        data.onlineStatus in ['online', 'away', 'offline'] &&
+        data.onlineStatus in ['online', 'away', 'busy', 'offline'] &&
         data.searchable is bool &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
@@ -111,8 +111,9 @@ service cloud.firestore {
         (!('replyToMessageId' in data) || (data.replyToMessageId is string && data.replyToMessageId.size() <= 128)) &&
         (!('replyToPreview' in data) || (data.replyToPreview is string && data.replyToPreview.size() <= 160)) &&
         (!('attachmentLabel' in data) || (data.attachmentLabel is string && data.attachmentLabel.size() <= 180)) &&
-        (!('attachmentUri' in data) || (data.attachmentUri is string && data.attachmentUri.size() <= 500)) &&
+        (!('attachmentUri' in data) || (data.attachmentUri is string && data.attachmentUri.size() <= 450000)) &&
         (!('voiceDurationSec' in data) || (data.voiceDurationSec is int && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 3600)) &&
+        (!('voiceWaveform' in data) || (data.voiceWaveform is string && data.voiceWaveform.size() <= 180)) &&
         (!('pollQuestion' in data) || (data.pollQuestion is string && data.pollQuestion.size() <= 200)) &&
         (!('pollOptions' in data) || isBoundedStringList(data.pollOptions, 6)) &&
         (!('pollVotes' in data) || isBoundedStringList(data.pollVotes, 200)) &&
@@ -125,6 +126,15 @@ service cloud.firestore {
         data.viewOnce is bool &&
         data.viewOnceOpened is bool &&
         isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTypingIndicator(data) {
+      return data.conversationId is string && data.conversationId.size() >= 1 && data.conversationId.size() <= 128 &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        isBoundedStringList(data.memberUids, 50) && data.memberUids.size() >= 1 &&
+        data.typing is bool &&
         isValidTimestamp(data.updatedAt);
     }
 
@@ -323,7 +333,7 @@ service cloud.firestore {
           request.auth.uid in incoming().memberUids &&
           request.auth.uid in incoming().readByUids &&
           incoming().keys().hasAll(['conversationId', 'memberUids', 'senderId', 'senderName', 'body', 'encrypted', 'messageType', 'reactions', 'starredByUids', 'readByUids', 'edited', 'deletedForEveryone', 'silent', 'viewOnce', 'viewOnceOpened', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['conversationId', 'memberUids', 'senderId', 'senderName', 'body', 'ciphertextB64', 'ivB64', 'encrypted', 'messageType', 'replyToMessageId', 'replyToPreview', 'attachmentLabel', 'attachmentUri', 'voiceDurationSec', 'pollQuestion', 'pollOptions', 'pollVotes', 'reactions', 'starredByUids', 'readByUids', 'edited', 'deletedForEveryone', 'silent', 'viewOnce', 'viewOnceOpened', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['conversationId', 'memberUids', 'senderId', 'senderName', 'body', 'ciphertextB64', 'ivB64', 'encrypted', 'messageType', 'replyToMessageId', 'replyToPreview', 'attachmentLabel', 'attachmentUri', 'voiceDurationSec', 'voiceWaveform', 'pollQuestion', 'pollOptions', 'pollVotes', 'reactions', 'starredByUids', 'readByUids', 'edited', 'deletedForEveryone', 'silent', 'viewOnce', 'viewOnceOpened', 'createdAt', 'updatedAt']) &&
           isValidMessage(incoming()) &&
           exists(/databases/$(database)/documents/conversations/$(conversationId));
 
@@ -345,6 +355,25 @@ service cloud.firestore {
           );
 
         allow delete: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) && existing().senderId == request.auth.uid;
+      }
+
+      // 3b. Real-Time Typing Indicators (owner-write, member-read with denormalized memberUids)
+      match /typing/{typingUserId} {
+        allow get: if isSignedIn() && isValidId(conversationId) && isValidId(typingUserId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create, update: if isOwner(typingUserId) &&
+          isValidId(conversationId) &&
+          isValidId(typingUserId) &&
+          incoming().conversationId == conversationId &&
+          incoming().userId == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['conversationId', 'userId', 'displayName', 'memberUids', 'typing', 'updatedAt']) &&
+          incoming().keys().hasOnly(['conversationId', 'userId', 'displayName', 'memberUids', 'typing', 'updatedAt']) &&
+          isValidTypingIndicator(incoming()) &&
+          exists(/databases/$(database)/documents/conversations/$(conversationId));
+
+        allow delete: if isOwner(typingUserId) && isValidId(conversationId) && isValidId(typingUserId);
       }
     }
 

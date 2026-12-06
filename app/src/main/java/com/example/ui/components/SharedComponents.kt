@@ -27,9 +27,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -59,11 +62,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.core.CryptoManager
+import com.example.ui.theme.DangerCrimson
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.OnlineEmerald
 import com.example.ui.theme.SphereCobalt
 import com.example.ui.theme.SphereCoral
 import com.example.ui.theme.SphereTealPrimary
+import com.example.ui.theme.WarningAmber
 import com.google.firebase.Timestamp
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -71,12 +76,97 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
+enum class UserAvailabilityStatus(val value: String, val label: String) {
+    ONLINE("online", "Online"),
+    AWAY("away", "Away"),
+    BUSY("busy", "Busy"),
+    OFFLINE("offline", "Offline");
+
+    companion object {
+        fun fromValue(raw: String?): UserAvailabilityStatus =
+            entries.firstOrNull { it.value.equals(raw, ignoreCase = true) } ?: OFFLINE
+    }
+}
+
+fun availabilityStatusColor(status: String?): Color = when (UserAvailabilityStatus.fromValue(status)) {
+    UserAvailabilityStatus.ONLINE -> OnlineEmerald
+    UserAvailabilityStatus.AWAY -> WarningAmber
+    UserAvailabilityStatus.BUSY -> DangerCrimson
+    UserAvailabilityStatus.OFFLINE -> Color(0xFF94A3B8)
+}
+
+@Composable
+fun UserStatusBadge(
+    status: String,
+    modifier: Modifier = Modifier
+) {
+    val parsed = UserAvailabilityStatus.fromValue(status)
+    val dotColor = availabilityStatusColor(parsed.value)
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = dotColor.copy(alpha = 0.16f),
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = parsed.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = dotColor,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+fun UserStatusSelectorRow(
+    currentStatus: String,
+    onStatusSelected: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val active = UserAvailabilityStatus.fromValue(currentStatus)
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        UserAvailabilityStatus.entries.forEach { option ->
+            val dotColor = availabilityStatusColor(option.value)
+            FilterChip(
+                selected = active == option,
+                onClick = { onStatusSelected(option.value) },
+                leadingIcon = {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                },
+                label = { Text(option.label) },
+                modifier = Modifier.testTag("status_chip_${option.value}")
+            )
+        }
+    }
+}
+
 @Composable
 fun SphereAvatar(
     name: String,
     avatarUrl: String? = null,
     size: Dp = 48.dp,
     online: Boolean = false,
+    availabilityStatus: String? = null,
     accentSeed: String = name
 ) {
     val gradients = remember {
@@ -95,7 +185,9 @@ fun SphereAvatar(
         .take(2)
         .map { it.first().uppercaseChar() }
         .joinToString("")
-        .ifBlank { "CS" }
+        .ifBlank { "PR" }
+
+    val resolvedStatus = availabilityStatus ?: if (online) "online" else null
 
     Box(modifier = Modifier.size(size)) {
         Box(
@@ -121,13 +213,13 @@ fun SphereAvatar(
                 )
             }
         }
-        if (online) {
+        if (resolvedStatus != null) {
             Box(
                 modifier = Modifier
                     .size(size * 0.28f)
                     .align(Alignment.BottomEnd)
                     .clip(CircleShape)
-                    .background(OnlineEmerald)
+                    .background(availabilityStatusColor(resolvedStatus))
                     .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
             )
         }
@@ -443,3 +535,10 @@ fun formatDuration(seconds: Long): String {
     val s = seconds % 60
     return String.format(Locale.getDefault(), "%02d:%02d", m, s)
 }
+
+fun formatJoinDate(timestamp: Timestamp?): String {
+    if (timestamp == null) return "Recently joined"
+    val formatted = SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(timestamp.toDate())
+    return "Joined $formatted"
+}
+
